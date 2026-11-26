@@ -1,8 +1,6 @@
-# MPV-no-spinning-down-disc-drives-scipt
-An mpv script for playing Blu-ray and DVD discs straight from an optical drive
-on Windows. It works around the drive-side causes of stalls and slow resumes.
+## An mpv script for playing Blu-ray and DVD discs straight from an optical drive on Windows. It works around the drive-side causes of stalls and slow resumes.
 
-Vibeslopped, but thoroughly tested on the Verbatim 43888 (BU40N) drive.
+### Vibeslopped, but thoroughly tested on the Verbatim 43888 (BU40N) drive.
 
 Features:
 
