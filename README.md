@@ -1,13 +1,17 @@
 # MPV-no-spinning-down-disc-drives-scipt
 An mpv script for playing Blu-ray and DVD discs straight from an optical drive
-on Windows. It works around the drive-side causes of stalls and slow resumes:
+on Windows. It works around the drive-side causes of stalls and slow resumes.
 
-- **Reads ahead while playing (Blu-ray).** Some drives occasionally take a few
+Vibeslopped, but thoroughly tested on the Verbatim 43888 (BU40N) drive.
+
+Features:
+
+- **Read ahead while playing (Blu-ray).** Some drives occasionally take a few
   seconds to answer a read. With disc menus on, mpv barely reads ahead, so that
   shows up as a stall. The script reads the video ahead of playback (30 seconds
   by default) into the Windows file cache, which mpv reads the disc through,
   so playback continues from RAM while the drive catches up.
-- **Keeps the drive spinning while paused.** Many drives spin down after
+- **Keep the drive spinning while paused.** Many drives spin down after
   half a minute or so of not being read, and resuming then waits several seconds
   for the disc to spin back up. While mpv is paused, the script reads a small
   block from the disc every few seconds, close to where you paused, so resuming
@@ -23,7 +27,7 @@ alone.
   keepalive works with any disc playback mpv supports (`bluray://`, `bd://`,
   `dvd://`, `dvdnav://`); the prefetch with Blu-rays.
 - The disc must be played from the drive itself, i.e. `--bluray-device` /
-  `--dvd-device` set to a drive letter such as `G:`.
+  `--dvd-device` set to a drive letter.
 
 ## Installation
 
