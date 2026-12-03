@@ -13,9 +13,10 @@
         end
     The helper writes its own status to -Status:
         number of slow reads, seconds the last one took,
-        seconds read ahead when it started, seconds read ahead now
+        seconds read ahead when it started, seconds read ahead now, end
 
-    It exits by itself if -State isn't updated for 15 seconds (mpv closed).
+    It exits by itself if -State isn't updated for 15 seconds (mpv closed),
+    and, with -ParentPid (mpv's process ID), as soon as mpv is gone.
     Exit code 1 = reads keep failing.
     Works in Windows PowerShell 5.1 and PowerShell 7.
 #>
@@ -24,10 +25,20 @@ param(
     [Parameter(Mandatory = $true)][string]$Status,
     [int]$Ahead = 30,
     [int]$ChunkKB = 1024,
-    [double]$SlowSeconds = 1.0
+    [double]$SlowSeconds = 1.0,
+    [int]$ParentPid = 0
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Exits when mpv's process is gone. mpv stops this helper when it closes
+# normally, but not when it crashes or is killed.
+function Exit-IfParentGone {
+    if ($ParentPid -le 0) { return }
+    try { [void][Diagnostics.Process]::GetProcessById($ParentPid) } catch { exit 0 }
+}
+Exit-IfParentGone
+
 $chunk = [int]([Math]::Max(64, $ChunkKB) * 1KB)
 $buf = New-Object byte[] $chunk
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -110,8 +121,9 @@ while ($true) {
     # ---- Status for the mpv script
     if ($now - $lastStatus -ge 1) {
         $lastStatus = $now
+        Exit-IfParentGone
         # Invariant culture: a decimal point, never a comma
-        $s = [string]::Format([Globalization.CultureInfo]::InvariantCulture, "{0}`n{1:0.00}`n{2:0.0}`n{3:0.0}`n",
+        $s = [string]::Format([Globalization.CultureInfo]::InvariantCulture, "{0}`n{1:0.00}`n{2:0.0}`n{3:0.0}`nend`n",
                               $slowCount, $lastSlow, $leadAtSlow, (Get-Lead))
         try { [IO.File]::WriteAllText($Status, $s, [Text.Encoding]::ASCII) } catch { }
     }

@@ -12,8 +12,11 @@
     the same area of the disc. Without them, it reads random spots of the
     largest video file.
 
-    Exit codes: 1 = reads keep failing, 2 = not an optical drive / no disc,
-    3 = no video files found.
+    With -ParentPid (mpv's process ID), it exits when mpv is gone, even if mpv
+    crashed or was killed and couldn't stop it.
+
+    Exit codes: 0 = mpv is gone, 1 = reads keep failing, 2 = not an optical
+    drive / no disc, 3 = no video files found.
     Works in Windows PowerShell 5.1 and PowerShell 7.
 #>
 param(
@@ -21,10 +24,20 @@ param(
     [int]$Interval = 5,
     [int]$ReadKB = 64,
     [string]$File,
-    [int64]$Offset = -1
+    [int64]$Offset = -1,
+    [int]$ParentPid = 0
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Exits when mpv's process is gone. mpv stops this helper when it closes
+# normally, but not when it crashes or is killed.
+function Exit-IfParentGone {
+    if ($ParentPid -le 0) { return }
+    try { [void][Diagnostics.Process]::GetProcessById($ParentPid) } catch { exit 0 }
+}
+Exit-IfParentGone
+
 $letter = $Drive.Substring(0, 1).ToUpper()
 $root = $letter + ':\'
 
@@ -106,6 +119,7 @@ if ($windowEnd - $windowStart -lt 16MB) {
 $next = $windowEnd - $block
 
 while ($true) {
+    Exit-IfParentGone
     if ($nearPausePoint) {
         if ($next -lt $windowStart) { $next = $windowEnd - $block }
         $pos = [Math]::Max([int64]0, $next)

@@ -66,7 +66,7 @@ local function disc_drive_letter()
     return device and device:match('^(%a):[\\/]?$')
 end
 
--- ---- Locating the pause point on a Blu-ray -------------------------------
+-- ---- Locating the pause point on a Blu-ray ----------------------------------
 
 local function u16(d, i) local a, b = d:byte(i, i + 1); return a * 256 + b end
 local function u32(d, i)
@@ -231,11 +231,38 @@ local function map_position(letter, time_pos, duration, playlist)
     return nil
 end
 
+-- What the caches above were filled from, per drive letter: the names and
+-- sizes of the disc's playlist, clip-info and clip files (their directory
+-- entries, which the preload looks up anyway; no video is read). Another disc
+-- in the same drive during the same mpv session has other entries, and the
+-- caches are emptied for it; otherwise its positions would be looked up in the
+-- first disc's playlists and maps.
+local disc_seen = {}
+local function forget_other_disc(letter)
+    local root = letter .. ':/BDMV/'
+    local parts = {}
+    for _, sub in ipairs({ 'PLAYLIST', 'CLIPINF', 'STREAM' }) do
+        local names = utils.readdir(root .. sub, 'files') or {}
+        table.sort(names)
+        for _, name in ipairs(names) do
+            local info = utils.file_info(root .. sub .. '/' .. name)
+            parts[#parts + 1] = sub .. '/' .. name .. ':' .. tostring(info and info.size)
+        end
+    end
+    local sig = table.concat(parts, '\n')
+    if disc_seen[letter] and disc_seen[letter] ~= sig then
+        mpls_cache, clpi_cache, size_cache = {}, {}, {}
+        msg.verbose(('another disc in %s: reading its playlists'):format(letter))
+    end
+    disc_seen[letter] = sig
+end
+
 -- Reads all playlists, EP maps and clip sizes of the disc into the caches
 -- above, so that later lookups don't have to read the disc (which, while the
 -- drive is busy, can take seconds).
 local function preload_disc_info(letter)
     local root = letter .. ':/BDMV/'
+    forget_other_disc(letter)
     local n_pl, n_ep, t0 = 0, 0, mp.get_time()
     for _, name in ipairs(utils.readdir(root .. 'PLAYLIST', 'files') or {}) do
         if name:lower():match('%.mpls$') and parse_mpls(root .. 'PLAYLIST/' .. name) then n_pl = n_pl + 1 end
@@ -318,6 +345,7 @@ local function start(time_pos, duration, playlist)
                 'powershell', '-NoProfile', '-NonInteractive',
                 '-ExecutionPolicy', 'Bypass', '-File', helper,
                 '-Drive', job_drive,
+                '-ParentPid', mp.get_property('pid', '0'),
                 '-Interval', tostring(interval),
                 '-ReadKB', tostring(read_kb),
             }
@@ -396,7 +424,9 @@ end
 local function pf_check_status()
     local d = read_all(pf.status)
     if not d then return end
-    local count, slow, lead_at, lead = d:match('^(%d+)\r?\n([%d.]+)\r?\n(-?[%d.]+)\r?\n(-?[%d.]+)')
+    -- Ignore a status file caught half-written: it must end with 'end'.
+    local count, slow, lead_at, lead =
+        d:match('^(%d+)\r?\n([%d.]+)\r?\n(-?[%d.]+)\r?\n(-?[%d.]+)\r?\nend\r?\n')
     count, slow, lead_at, lead = tonumber(count), tonumber(slow), tonumber(lead_at), tonumber(lead)
     if not count then return end
     if count > pf.slow_seen then
@@ -488,7 +518,7 @@ start_prefetch = function()
         capture_stdout = true, capture_stderr = true,
         args = { 'powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
                  '-File', prefetch_helper, '-State', this.state, '-Status', this.status,
-                 '-Ahead', tostring(ahead) },
+                 '-Ahead', tostring(ahead), '-ParentPid', mp.get_property('pid', '0') },
     }, function(_, result, err)
         if result and result.killed_by_us then return end
         local out = (((result and result.stdout) or '') .. ((result and result.stderr) or '')):gsub('%s+$', '')
