@@ -83,14 +83,16 @@ local function read_all(path)
 end
 
 local size_cache = {}
+-- Size from the directory entry. The file is never opened: opening a video file
+-- before mpv has the disc decrypted lets an on-access virus scanner read its
+-- start while the drive still sends encrypted data, and Windows then keeps
+-- those bytes in its cache, so the first 64 KB of each clip can't be decrypted.
 local function file_size(path)
     if size_cache[path] then return size_cache[path] end
-    local f = io.open(path, 'rb')
-    if not f then return nil end
-    local size = f:seek('end')
-    f:close()
-    size_cache[path] = size
-    return size
+    local info = utils.file_info(path)
+    if not info or not info.is_file then return nil end
+    size_cache[path] = info.size
+    return info.size
 end
 
 -- Play items of an .mpls playlist:
