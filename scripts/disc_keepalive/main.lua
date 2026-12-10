@@ -454,12 +454,27 @@ end
 -- on the old spot while mpv needs the new one. Doesn't touch the disc.
 local function pf_hold()
     if not pf then return end
+    pf.settle_until = mp.get_time() + 10
     pf.seq = pf.seq + 1
     write_text(pf.state, table.concat({ tostring(pf.seq), '', '0', '0', '', 'end', '' }, '\n'))
 end
 
 local function pf_update()
     if not pf then return end
+    -- For the first seconds after playback starts, seeks or changes title,
+    -- mpv is opening the new spot on the disc itself and needs all the drive
+    -- can give; reading ahead there at the same time makes the drive serve
+    -- two readers and stalls those first seconds. So wait them out.
+    if mp.get_time() < (pf.settle_until or 0) then
+        if not pf.settling then
+            pf.settling = true
+            pf.seq = pf.seq + 1
+            write_text(pf.state, table.concat({ tostring(pf.seq), '', '0', '0', '', 'end', '' }, '\n'))
+        end
+        pf_check_status()
+        return
+    end
+    pf.settling = false
     pf.seq = pf.seq + 1
     local letter = disc_drive_letter()
     local r
@@ -506,7 +521,7 @@ start_prefetch = function()
 
     local ahead = math.max(5, tonumber(o.prefetch_ahead) or 30)
     local id = 'disc_keepalive_' .. (mp.get_property('pid') or '0')
-    pf = { seq = 0, slow_seen = 0, ahead = ahead,
+    pf = { seq = 0, slow_seen = 0, ahead = ahead, settle_until = mp.get_time() + 10,
            state = utils.join_path(tmp_dir, id .. '_position.txt'),
            status = utils.join_path(tmp_dir, id .. '_status.txt') }
     os.remove(pf.status)
